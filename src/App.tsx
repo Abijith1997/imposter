@@ -19,17 +19,19 @@ import {
   Vote,
   X,
 } from 'lucide-react';
-import { KERALA_CATEGORIES, type Category, type WordItem } from './data/keralaWords';
 import {
   fetchOnlineKeralaWords,
   loadCachedOnlinePack,
+  type CategoryMeta,
   type OnlinePack,
+  type OnlineWordEntry,
+  type WordItem,
 } from './services/onlineWords';
 
 type Phase = 'lobby' | 'pass' | 'discuss' | 'vote' | 'result';
 
 interface RoundState {
-  category: Category;
+  category: CategoryMeta;
   word: WordItem;
   imposterIndices: number[];
   starterIndex: number;
@@ -66,12 +68,10 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>('lobby');
   const [players, setPlayers] = useState<string[]>(loadSavedPlayers);
   const [imposterCount, setImposterCount] = useState<number>(1);
-  const [showMalayalam, setShowMalayalam] = useState<boolean>(true);
   const [giveImposterHint, setGiveImposterHint] = useState<boolean>(true);
   const [timerDuration, setTimerDuration] = useState<number>(120);
   const [customWordsRaw, setCustomWordsRaw] = useState<string>('');
   const [showCustomInput, setShowCustomInput] = useState<boolean>(false);
-  const [useOnlineWords, setUseOnlineWords] = useState<boolean>(false);
   const [onlinePack, setOnlinePack] = useState<OnlinePack | null>(loadCachedOnlinePack);
   const [onlineLoading, setOnlineLoading] = useState<boolean>(false);
   const [onlineError, setOnlineError] = useState<string | null>(null);
@@ -84,6 +84,23 @@ export default function App() {
 
   const [secondsLeft, setSecondsLeft] = useState<number>(120);
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
+
+  const handleSyncOnlineWords = async () => {
+    setOnlineLoading(true);
+    setOnlineError(null);
+    try {
+      const pack = await fetchOnlineKeralaWords();
+      setOnlinePack(pack);
+    } catch {
+      setOnlineError('Unable to reach online word endpoints. Check your connection.');
+    } finally {
+      setOnlineLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void handleSyncOnlineWords();
+  }, []);
 
   useEffect(() => {
     try {
@@ -118,76 +135,31 @@ export default function App() {
     [players],
   );
 
-  const customCategory: Category | null = useMemo(() => {
-    const items = customWordsRaw
+  const customEntries: OnlineWordEntry[] = useMemo(() => {
+    const customCat: CategoryMeta = { id: 'custom', name: 'Custom Words', emoji: '✨' };
+    return customWordsRaw
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
-      .map((word) => ({ word, ml: '', hint: 'Custom word' }));
-    if (items.length === 0) return null;
-    return {
-      id: 'custom',
-      name: 'Custom Words',
-      mlName: 'കസ്റ്റം വാക്കുകൾ',
-      emoji: '✨',
-      accent: '#f5b942',
-      words: items,
-    };
+      .map((word) => ({
+        category: customCat,
+        word: { word, hint: 'Custom word' },
+      }));
   }, [customWordsRaw]);
 
   const availablePool = useMemo(() => {
-    const cats = [...KERALA_CATEGORIES];
-    if (customCategory) cats.push(customCategory);
-
-    const pool: Array<{ category: Category; word: WordItem }> = [];
+    const pool: OnlineWordEntry[] = [];
     const seen = new Set<string>();
 
-    for (const category of cats) {
-      for (const word of category.words) {
-        const key = word.word.toLowerCase();
-        if (!seen.has(key)) {
-          seen.add(key);
-          pool.push({ category, word });
-        }
-      }
-      if (useOnlineWords && onlinePack?.byCategory[category.id]) {
-        for (const word of onlinePack.byCategory[category.id]) {
-          const key = word.word.toLowerCase();
-          if (!seen.has(key)) {
-            seen.add(key);
-            pool.push({ category, word });
-          }
-        }
+    for (const entry of [...(onlinePack?.entries ?? []), ...customEntries]) {
+      const key = entry.word.word.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        pool.push(entry);
       }
     }
     return pool;
-  }, [customCategory, useOnlineWords, onlinePack]);
-
-  const onlineWordCount = useMemo(() => {
-    if (!onlinePack) return 0;
-    return Object.values(onlinePack.byCategory).reduce((sum, list) => sum + list.length, 0);
-  }, [onlinePack]);
-
-  const handleSyncOnlineWords = async () => {
-    setOnlineLoading(true);
-    setOnlineError(null);
-    try {
-      const pack = await fetchOnlineKeralaWords();
-      setOnlinePack(pack);
-    } catch {
-      setOnlineError('Offline or unreachable — using local Kerala words.');
-    } finally {
-      setOnlineLoading(false);
-    }
-  };
-
-  const handleToggleOnlineWords = () => {
-    const next = !useOnlineWords;
-    setUseOnlineWords(next);
-    if (next && !onlinePack && !onlineLoading) {
-      void handleSyncOnlineWords();
-    }
-  };
+  }, [onlinePack, customEntries]);
 
   const addPlayer = () => {
     if (players.length >= 16) return;
@@ -364,59 +336,32 @@ export default function App() {
             <div className="toggle-row">
               <div className="toggle-info">
                 <span className="toggle-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Globe size={14} color="var(--gold)" /> Online Kerala Words
+                  <Globe size={14} color="var(--gold)" /> Online Kerala Word Pool
                 </span>
                 <span className="toggle-desc">
                   {onlineLoading
-                    ? 'Fetching from Wikipedia...'
-                    : onlineError
+                    ? 'Fetching live Kerala words from 11 Wikipedia collections...'
+                    : onlineError && availablePool.length === 0
                       ? onlineError
-                      : onlinePack
-                        ? `${onlineWordCount} live Kerala words cached`
-                        : 'Fetch extra food, places & movie words'}
+                      : `${onlinePack?.entries.length ?? 0} live Kerala words loaded`}
                 </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {useOnlineWords && (
-                  <button
-                    className="icon-btn"
-                    style={{ width: 32, height: 32, borderRadius: 10 }}
-                    onClick={() => void handleSyncOnlineWords()}
-                    disabled={onlineLoading}
-                    aria-label="Refresh online words"
-                    title="Refresh online words"
-                  >
-                    <RefreshCw size={14} />
-                  </button>
-                )}
-                <button
-                  className={`switch ${useOnlineWords ? 'on' : ''}`}
-                  onClick={handleToggleOnlineWords}
-                  aria-label="Toggle Online Kerala Words"
-                >
-                  <span className="switch-knob" />
-                </button>
-              </div>
-            </div>
-
-            <div className="toggle-row">
-              <div className="toggle-info">
-                <span className="toggle-label">Malayalam Script (മലയാളം)</span>
-                <span className="toggle-desc">Show Malayalam alongside Manglish</span>
-              </div>
               <button
-                className={`switch ${showMalayalam ? 'on' : ''}`}
-                onClick={() => setShowMalayalam((v) => !v)}
-                aria-label="Toggle Malayalam Script"
+                className="icon-btn"
+                style={{ width: 34, height: 34, borderRadius: 10 }}
+                onClick={() => void handleSyncOnlineWords()}
+                disabled={onlineLoading}
+                aria-label="Refresh online words"
+                title="Refresh online words"
               >
-                <span className="switch-knob" />
+                <RefreshCw size={15} />
               </button>
             </div>
 
             <div className="toggle-row">
               <div className="toggle-info">
                 <span className="toggle-label">Imposter Clue Hint</span>
-                <span className="toggle-desc">Give imposter category & subtle hint</span>
+                <span className="toggle-desc">Give imposter category &amp; subtle hint</span>
               </div>
               <button
                 className={`switch ${giveImposterHint ? 'on' : ''}`}
@@ -473,7 +418,9 @@ export default function App() {
               onClick={startRound}
             >
               <Play size={18} fill="currentColor" />
-              Start Game ({availablePool.length} words)
+              {onlineLoading && availablePool.length === 0
+                ? 'Loading Online Words...'
+                : `Start Game (${availablePool.length} words)`}
             </button>
           </div>
         </>
@@ -546,9 +493,6 @@ export default function App() {
                   {round.category.emoji} {round.category.name}
                 </span>
                 <h2 className="secret-word">{round.word.word}</h2>
-                {showMalayalam && round.word.ml && (
-                  <div className="secret-ml">{round.word.ml}</div>
-                )}
                 <span className="toggle-desc" style={{ maxWidth: 260 }}>
                   Give a subtle 1-word clue without making it too obvious for the Imposter.
                 </span>
@@ -772,9 +716,6 @@ export default function App() {
                 <div className="secret-word" style={{ fontSize: 26 }}>
                   {round.word.word}
                 </div>
-                {showMalayalam && round.word.ml && (
-                  <div className="secret-ml">{round.word.ml}</div>
-                )}
                 <span className="word-badge">
                   {round.category.emoji} {round.category.name}
                 </span>
@@ -852,7 +793,7 @@ export default function App() {
               2. <strong>Give clues:</strong> Starting with the chosen speaker, everyone says one word or short clue related to the secret word.
               <br />
               <br />
-              3. <strong>Catch the Imposter:</strong> Debate who sounds suspicious and vote them out!
+              3. <strong>Secret Vote:</strong> Each player privately votes for who they suspect, then reveal the truth!
             </div>
             <button className="primary-btn" onClick={() => setShowHelp(false)}>
               Got It!

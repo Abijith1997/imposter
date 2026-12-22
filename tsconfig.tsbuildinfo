@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/data/keralawords.ts","./src/services/onlinewords.ts"],"version":"5.8.3"}
+{"root":["./src/app.tsx","./src/main.tsx","./src/services/onlinewords.ts"],"version":"5.8.3"}
