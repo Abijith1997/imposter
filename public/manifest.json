@@ -1,0 +1,9 @@
+{
+  "name": "ആരാ Imposter? — Kerala Edition",
+  "short_name": "ആരാ Imposter",
+  "start_url": "/imposter/",
+  "display": "standalone",
+  "background_color": "#0a1612",
+  "theme_color": "#0a1612",
+  "orientation": "portrait"
+}
