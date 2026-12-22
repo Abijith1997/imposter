@@ -19,7 +19,7 @@ export interface OnlinePack {
   fetchedAt: number;
 }
 
-const STORAGE_KEY = 'kerala_imposter_online_only_v2';
+const STORAGE_KEY = 'kerala_imposter_online_only_v3';
 
 const CATEGORIES: Record<string, CategoryMeta> = {
   food: { id: 'food', name: 'Nadan Food', emoji: '🍛' },
@@ -46,13 +46,30 @@ const WIKI_ENDPOINTS: Array<{
   { catId: 'cinema', wikiCategory: 'Category:Malayalam_cinema', hint: 'Malayalam cinema' },
 ];
 
+const DYNAMIC_SEARCH_TOPICS: Array<{
+  catId: keyof typeof CATEGORIES;
+  query: string;
+  hint: string;
+  maxOffset: number;
+}> = [
+  { catId: 'cinema', query: 'Malayalam film', hint: 'Malayalam movie or star', maxOffset: 350 },
+  { catId: 'cinema', query: 'Malayalam actor', hint: 'Malayalam cinema personality', maxOffset: 250 },
+  { catId: 'food', query: 'Kerala cuisine dish', hint: 'Kerala food & snack', maxOffset: 120 },
+  { catId: 'places', query: 'Kerala landmark Kochi Munnar', hint: 'Kerala place', maxOffset: 250 },
+  { catId: 'festivals', query: 'Kerala festival temple art', hint: 'Kerala tradition', maxOffset: 200 },
+];
+
 function cleanWikiTitle(raw: string): string | null {
   if (!raw) return null;
+  const lower = raw.toLowerCase();
   if (
-    raw.startsWith('List of ') ||
-    raw.startsWith('Category:') ||
-    raw.includes('disambiguation') ||
-    raw.includes('Template:')
+    lower.startsWith('list of ') ||
+    lower.startsWith('category:') ||
+    lower.includes('disambiguation') ||
+    lower.includes('template:') ||
+    lower.includes('filmography') ||
+    lower.includes('discography') ||
+    lower.includes('index of ')
   ) {
     return null;
   }
@@ -77,30 +94,48 @@ export function loadCachedOnlinePack(): OnlinePack | null {
 }
 
 export async function fetchOnlineKeralaWords(): Promise<OnlinePack> {
-  const results = await Promise.allSettled(
-    WIKI_ENDPOINTS.map(async ({ catId, wikiCategory, hint }) => {
-      const url = `https://en.wikipedia.org/w/api.php?action=query&list=categorymembers&cmtitle=${encodeURIComponent(
-        wikiCategory,
-      )}&cmtype=page&cmlimit=100&format=json&origin=*`;
+  const randomDir = Math.random() > 0.5 ? 'asc' : 'desc';
 
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as {
-        query?: { categorymembers?: Array<{ title?: string }> };
-      };
+  const categoryRequests = WIKI_ENDPOINTS.map(async ({ catId, wikiCategory, hint }) => {
+    const url = `https://en.wikipedia.org/w/api.php?action=query&list=categorymembers&cmtitle=${encodeURIComponent(
+      wikiCategory,
+    )}&cmtype=page&cmlimit=100&cmsort=timestamp&cmdir=${randomDir}&format=json&origin=*`;
 
-      const members = data.query?.categorymembers ?? [];
-      const category = CATEGORIES[catId];
-      const items: OnlineWordEntry[] = [];
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as {
+      query?: { categorymembers?: Array<{ title?: string }> };
+    };
 
-      for (const m of members) {
-        const title = cleanWikiTitle(m.title ?? '');
-        if (!title) continue;
-        items.push({ category, word: { word: title, hint } });
-      }
-      return items;
-    }),
-  );
+    const members = data.query?.categorymembers ?? [];
+    const category = CATEGORIES[catId];
+    return members
+      .map((m) => cleanWikiTitle(m.title ?? ''))
+      .filter((title): title is string => title !== null)
+      .map((title) => ({ category, word: { word: title, hint } }));
+  });
+
+  const searchRequests = DYNAMIC_SEARCH_TOPICS.map(async ({ catId, query, hint, maxOffset }) => {
+    const offset = Math.floor(Math.random() * maxOffset);
+    const url = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+      query,
+    )}&srlimit=40&sroffset=${offset}&format=json&origin=*`;
+
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as {
+      query?: { search?: Array<{ title?: string }> };
+    };
+
+    const hits = data.query?.search ?? [];
+    const category = CATEGORIES[catId];
+    return hits
+      .map((h) => cleanWikiTitle(h.title ?? ''))
+      .filter((title): title is string => title !== null)
+      .map((title) => ({ category, word: { word: title, hint } }));
+  });
+
+  const results = await Promise.allSettled([...categoryRequests, ...searchRequests]);
 
   const seen = new Set<string>();
   const entries: OnlineWordEntry[] = [];
