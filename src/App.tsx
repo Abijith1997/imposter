@@ -516,16 +516,35 @@ export default function App() {
       {phase === 'discuss' && round && (
         <div className="stage-center">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="starter-banner">
-              <Sparkles size={22} color="#f5b942" />
-              <div>
-                <div className="toggle-desc" style={{ color: 'var(--gold)' }}>
-                  First Clue Speaker
-                </div>
-                <div style={{ fontSize: 18, fontWeight: 800 }}>
-                  {cleanPlayers[round.starterIndex]} starts!
+            <div className="starter-banner" style={{ justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <Sparkles size={22} color="#f5b942" style={{ flexShrink: 0 }} />
+                <div>
+                  <div className="toggle-desc" style={{ color: 'var(--gold)' }}>
+                    Who Starts First
+                  </div>
+                  <div style={{ fontSize: 19, fontWeight: 800 }}>
+                    {cleanPlayers[round.starterIndex]} starts!
+                  </div>
+                  <div className="toggle-desc" style={{ fontSize: 11, marginTop: 2 }}>
+                    Randomly chosen from all players (Imposter can start too)
+                  </div>
                 </div>
               </div>
+              <button
+                className="icon-btn"
+                style={{ width: 34, height: 34, borderRadius: 10 }}
+                onClick={() =>
+                  setRound({
+                    ...round,
+                    starterIndex: Math.floor(Math.random() * cleanPlayers.length),
+                  })
+                }
+                aria-label="Pick another random starter"
+                title="Re-roll starter"
+              >
+                <RefreshCw size={14} />
+              </button>
             </div>
 
             {timerDuration > 0 && (
