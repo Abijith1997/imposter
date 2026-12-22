@@ -19,8 +19,6 @@ export interface OnlinePack {
   fetchedAt: number;
 }
 
-const STORAGE_KEY = 'kerala_imposter_online_only_v3';
-
 const CATEGORIES: Record<string, CategoryMeta> = {
   food: { id: 'food', name: 'Nadan Food', emoji: '🍛' },
   places: { id: 'places', name: 'Kerala Places', emoji: '🌴' },
@@ -79,20 +77,6 @@ function cleanWikiTitle(raw: string): string | null {
   return cleaned;
 }
 
-export function loadCachedOnlinePack(): OnlinePack | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as OnlinePack;
-    if (parsed && Array.isArray(parsed.entries) && parsed.entries.length > 0) {
-      return parsed;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return null;
-}
-
 export async function fetchOnlineKeralaWords(): Promise<OnlinePack> {
   const randomDir = Math.random() > 0.5 ? 'asc' : 'desc';
 
@@ -101,7 +85,7 @@ export async function fetchOnlineKeralaWords(): Promise<OnlinePack> {
       wikiCategory,
     )}&cmtype=page&cmlimit=100&cmsort=timestamp&cmdir=${randomDir}&format=json&origin=*`;
 
-    const res = await fetch(url);
+    const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as {
       query?: { categorymembers?: Array<{ title?: string }> };
@@ -121,7 +105,7 @@ export async function fetchOnlineKeralaWords(): Promise<OnlinePack> {
       query,
     )}&srlimit=40&sroffset=${offset}&format=json&origin=*`;
 
-    const res = await fetch(url);
+    const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as {
       query?: { search?: Array<{ title?: string }> };
@@ -154,11 +138,5 @@ export async function fetchOnlineKeralaWords(): Promise<OnlinePack> {
     throw new Error('No online words could be fetched');
   }
 
-  const pack: OnlinePack = { entries, fetchedAt: Date.now() };
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(pack));
-  } catch {
-    // ignore storage errors
-  }
-  return pack;
+  return { entries, fetchedAt: Date.now() };
 }

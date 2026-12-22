@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import {
   fetchOnlineKeralaWords,
-  loadCachedOnlinePack,
   type CategoryMeta,
   type OnlinePack,
   type OnlineWordEntry,
@@ -72,7 +71,7 @@ export default function App() {
   const [timerDuration, setTimerDuration] = useState<number>(120);
   const [customWordsRaw, setCustomWordsRaw] = useState<string>('');
   const [showCustomInput, setShowCustomInput] = useState<boolean>(false);
-  const [onlinePack, setOnlinePack] = useState<OnlinePack | null>(loadCachedOnlinePack);
+  const [onlinePack, setOnlinePack] = useState<OnlinePack | null>(null);
   const [onlineLoading, setOnlineLoading] = useState<boolean>(false);
   const [onlineError, setOnlineError] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState<boolean>(false);
@@ -211,6 +210,8 @@ export default function App() {
     setSecondsLeft(timerDuration);
     setTimerRunning(timerDuration > 0);
     setPhase('pass');
+    // Fetch a fresh batch in the background for the next round
+    void handleSyncOnlineWords();
   };
 
   const handleNextPass = () => {
